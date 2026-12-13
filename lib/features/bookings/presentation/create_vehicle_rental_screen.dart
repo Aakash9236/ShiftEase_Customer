@@ -1,4 +1,4 @@
-﻿import 'package:customer_app/core/core.dart';
+import 'package:customer_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';

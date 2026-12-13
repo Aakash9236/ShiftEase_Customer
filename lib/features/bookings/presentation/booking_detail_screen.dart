@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:customer_app/core/core.dart';
 import 'package:flutter/material.dart';

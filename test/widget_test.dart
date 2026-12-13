@@ -1,9 +1,10 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:customer_app/core/core.dart';
 import 'package:customer_app/features/auth/presentation/otp_screen.dart';
 import 'package:customer_app/features/bookings/data/customer_bookings_repository.dart';
+import 'package:customer_app/features/bookings/presentation/create_vehicle_rental_screen.dart';
 import 'package:customer_app/features/catalog/data/catalog_repository.dart';
 import 'package:customer_app/features/home/bloc/customer_cubits.dart';
 import 'package:customer_app/features/home/presentation/home_tab.dart';
@@ -277,5 +278,181 @@ void main() {
     final list = await CustomerBookingsRepository(client).listBookings();
     expect(list.items.single.bookingNumber, 'BK-20261212-ABC123');
     expect(list.meta.total, 1);
+  });
+
+  testWidgets(
+      'CreateVehicleRentalScreen derives serviceCategoryId from selected VehicleType and validates coupon',
+      (tester) async {
+    Map<String, dynamic>? capturedEstimateBody;
+    Map<String, dynamic>? capturedCouponBody;
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5000/api/v1'));
+    dio.httpClientAdapter = _StubAdapter((options) async {
+      if (options.path.endsWith('/locations/cities')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': [
+            {'id': '1', 'stateName': 'Karnataka', 'cityName': 'Bengaluru'},
+          ],
+        });
+      }
+      if (options.path.endsWith('/services/categories')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': [
+            {'id': '10', 'categoryCode': 'AC_REPAIR', 'categoryName': 'AC Repair'},
+            {'id': '20', 'categoryCode': 'SHIFTING', 'categoryName': 'Shifting & Transport'},
+          ],
+        });
+      }
+      if (options.path.endsWith('/shifting/vehicle-types')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': [
+            {
+              'id': '7',
+              'serviceCategoryId': '20',
+              'typeCode': 'MINI_TRUCK',
+              'typeName': 'Mini Truck',
+              'capacityKg': 1000,
+              'baseFare': 500,
+              'perKmRate': 25,
+              'perMinuteRate': 2,
+            },
+          ],
+        });
+      }
+      if (options.path.endsWith('/services/coupons/validate')) {
+        capturedCouponBody = Map<String, dynamic>.from(options.data as Map);
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'couponId': '9',
+            'couponCode': 'WELCOME20',
+            'discountType': 'PERCENTAGE',
+            'discountAmount': 100,
+            'finalAmountBeforeTax': 650,
+          },
+        });
+      }
+      if (options.path.endsWith('/services/estimate')) {
+        capturedEstimateBody = Map<String, dynamic>.from(options.data as Map);
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'bookingType': 'VEHICLE_RENTAL',
+            'currency': 'INR',
+            'baseFare': 500,
+            'distanceFare': 250,
+            'discountAmount': 100,
+            'taxesAndFees': 117,
+            'totalFare': 767,
+          },
+        });
+      }
+      return _json({'success': true, 'message': 'OK', 'data': []});
+    });
+
+    final storage = MemoryTokenStorage();
+    final client = ApiClient(tokenStorage: storage, dio: dio);
+    final core = CoreServices(storage: storage, apiClient: client);
+    final locationsRepo = LocationsRepository(client);
+    final catalogRepo = CatalogRepository(client);
+    final bookingsRepo = CustomerBookingsRepository(client);
+    final homeCubit = HomeCatalogCubit(
+      locationsRepo: locationsRepo,
+      catalogRepo: catalogRepo,
+      bookingsRepo: bookingsRepo,
+    );
+    final bookingsCubit = BookingsListCubit(bookingsRepo);
+
+    await tester.runAsync(() => homeCubit.loadAll());
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CoreServices>.value(value: core),
+          RepositoryProvider<CatalogRepository>.value(value: catalogRepo),
+          RepositoryProvider<CustomerBookingsRepository>.value(value: bookingsRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCatalogCubit>.value(value: homeCubit),
+            BlocProvider<BookingsListCubit>.value(value: bookingsCubit),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(useGoogleFonts: false),
+            home: const CreateVehicleRentalScreen(),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Mini Truck (1000 kg)'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Coupon Code'),
+      'welcome20',
+    );
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(capturedCouponBody?['couponCode'], 'WELCOME20');
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Estimate'));
+    await tester.pumpAndSettle();
+    expect(capturedEstimateBody?['serviceCategoryId'], '20');
+    expect(capturedEstimateBody?['vehicleTypeId'], '7');
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('767'), findsOneWidget);
+
+    await homeCubit.close();
+    await bookingsCubit.close();
+    core.dispose();
+  });
+
+  test('LocationsRepository.updateAddress sends PATCH to /users/me/addresses/:id',
+      () async {
+    String? method;
+    String? path;
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5000/api/v1'));
+    dio.httpClientAdapter = _StubAdapter((options) async {
+      method = options.method;
+      path = options.path;
+      return _json({
+        'success': true,
+        'message': 'OK',
+        'data': {
+          'id': '12',
+          'userId': '5',
+          'cityId': '1',
+          'addressType': 'WORK',
+          'addressLine1': 'Updated Tech Park',
+          'postalCode': '560103',
+          'latitude': 12.9352,
+          'longitude': 77.6245,
+          'isDefault': true,
+        },
+      });
+    });
+
+    final client = ApiClient(tokenStorage: MemoryTokenStorage(), dio: dio);
+    final updated = await LocationsRepository(client).updateAddress(
+      '12',
+      {'addressLine1': 'Updated Tech Park', 'addressType': 'WORK'},
+    );
+    expect(method, 'PATCH');
+    expect(path, '/users/me/addresses/12');
+    expect(updated.addressLine1, 'Updated Tech Park');
+    expect(updated.addressType, 'WORK');
   });
 }

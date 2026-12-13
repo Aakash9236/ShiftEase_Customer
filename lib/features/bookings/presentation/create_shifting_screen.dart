@@ -1,4 +1,4 @@
-﻿import 'package:customer_app/core/core.dart';
+import 'package:customer_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -91,16 +91,14 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
       final inv = results[1] as List<InventoryCategoryModel>;
       _vehicleTypeId ??= vehs.isNotEmpty ? vehs.first.id : null;
       final selectedVehicle = vehs.where((v) => v.id == _vehicleTypeId).firstOrNull;
-      if (_categoryId == null) {
-        _categoryId = selectedVehicle?.serviceCategoryId ??
-            (st.categories.isNotEmpty
-                ? (st.categories
-                            .where((cat) => cat.categoryCode.contains('SHIFT'))
-                            .firstOrNull ??
-                        st.categories.first)
-                    .id
-                : null);
-      }
+      _categoryId ??= selectedVehicle?.serviceCategoryId ??
+          (st.categories.isNotEmpty
+              ? (st.categories
+                          .where((cat) => cat.categoryCode.contains('SHIFT'))
+                          .firstOrNull ??
+                      st.categories.first)
+                  .id
+              : null);
 
       setState(() {
         _vehicles = vehs;

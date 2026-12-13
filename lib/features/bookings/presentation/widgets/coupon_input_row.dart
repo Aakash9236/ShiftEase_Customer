@@ -95,7 +95,7 @@ class _CouponInputRowState extends State<CouponInputRow> {
                 label: widget.label,
                 prefixIcon: Icons.local_offer_outlined,
                 textCapitalization: TextCapitalization.characters,
-                suffixIcon: TextButton(
+                suffix: TextButton(
                   onPressed: _validating ? null : _validateCoupon,
                   child: _validating
                       ? const SizedBox(
