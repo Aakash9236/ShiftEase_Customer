@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../catalog/data/catalog_repository.dart';
 import '../../home/bloc/customer_cubits.dart';
 import '../data/customer_bookings_repository.dart';
+import 'widgets/coupon_input_row.dart';
 import 'widgets/fare_summary_card.dart';
 
 class CreateHomeServiceScreen extends StatefulWidget {
@@ -221,7 +222,10 @@ class _CreateHomeServiceScreenState extends State<CreateHomeServiceScreen> {
                       const SizedBox(height: AppSpacing.sm),
                       if (cities.isNotEmpty)
                         DropdownButtonFormField<String>(
-                          initialValue: _cityId,
+                          key: ValueKey('hs-city-${_cityId ?? ''}'),
+                          initialValue: cities.any((ct) => ct.id == _cityId)
+                              ? _cityId
+                              : null,
                           decoration: const InputDecoration(
                             labelText: 'City',
                             prefixIcon: Icon(Icons.location_city_rounded, size: 20),
@@ -243,7 +247,10 @@ class _CreateHomeServiceScreenState extends State<CreateHomeServiceScreen> {
                       const SizedBox(height: AppSpacing.sm),
                       if (categories.isNotEmpty)
                         DropdownButtonFormField<String>(
-                          initialValue: _categoryId,
+                          key: ValueKey('hs-cat-${_categoryId ?? ''}'),
+                          initialValue: categories.any((cat) => cat.id == _categoryId)
+                              ? _categoryId
+                              : null,
                           decoration: const InputDecoration(
                             labelText: 'Service Category',
                             prefixIcon: Icon(Icons.category_outlined, size: 20),
@@ -266,7 +273,10 @@ class _CreateHomeServiceScreenState extends State<CreateHomeServiceScreen> {
                       const SizedBox(height: AppSpacing.sm),
                       if (addresses.isNotEmpty)
                         DropdownButtonFormField<String>(
-                          initialValue: _addressId,
+                          key: ValueKey('hs-addr-${_addressId ?? ''}'),
+                          initialValue: addresses.any((a) => a.id == _addressId)
+                              ? _addressId
+                              : null,
                           decoration: const InputDecoration(
                             labelText: 'Service Address',
                             prefixIcon: Icon(Icons.home_outlined, size: 20),
@@ -399,25 +409,31 @@ class _CreateHomeServiceScreenState extends State<CreateHomeServiceScreen> {
                             TextButton(onPressed: _pickSchedule, child: const Text('Change')),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AppTextField(
-                              controller: _couponCtrl,
-                              label: 'Coupon Code (Optional)',
-                              prefixIcon: Icons.local_offer_outlined,
-                              textCapitalization: TextCapitalization.characters,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          AppButton(
-                            label: 'Calculate',
-                            variant: AppButtonVariant.secondary,
-                            expand: false,
-                            isLoading: _estimating,
-                            onPressed: _estimateFare,
-                          ),
-                        ],
+                      CouponInputRow(
+                        controller: _couponCtrl,
+                        label: 'Coupon Code (Optional)',
+                        estimateLabel: 'Calculate',
+                        estimating: _estimating,
+                        onEstimate: _estimateFare,
+                        resolveOrderAmount: () {
+                          if (_estimate != null) {
+                            return _estimate!.totalFare +
+                                _estimate!.discountAmount -
+                                _estimate!.taxesAndFees;
+                          }
+                          var total = 0.0;
+                          for (final entry in _quantities.entries) {
+                            final svc = _services
+                                .where((s) => s.id == entry.key)
+                                .firstOrNull;
+                            final rc = svc?.rateCards.firstOrNull;
+                            if (rc != null) {
+                              total += (rc.baseServiceCharge + rc.visitingCharge) *
+                                  entry.value;
+                            }
+                          }
+                          return total;
+                        },
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       AppTextField(

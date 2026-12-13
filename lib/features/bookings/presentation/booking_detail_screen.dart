@@ -303,6 +303,141 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                                 ],
                               ),
 
+                              if (b.bookingItems.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AppCard(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      SectionHeader(
+                                        title: 'Service Items (${b.bookingItems.length})',
+                                        icon: Icons.home_repair_service_outlined,
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      ...b.bookingItems.map(
+                                        (item) => Padding(
+                                          padding: const EdgeInsets.only(bottom: 6),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  'Service #${item.serviceId} x ${item.quantity}',
+                                                  style: Theme.of(context).textTheme.bodyMedium,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${AppFormatters.currency(item.unitPrice)} / unit • ${AppFormatters.currency(item.totalPrice)}',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelMedium
+                                                    ?.copyWith(fontWeight: FontWeight.w700),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+
+                              if (b.inventoryItems.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AppCard(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      SectionHeader(
+                                        title: 'Shifting Inventory (${b.inventoryItems.length})',
+                                        icon: Icons.inventory_2_outlined,
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      ...b.inventoryItems.map(
+                                        (item) => Padding(
+                                          padding: const EdgeInsets.only(bottom: 6),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  'Item #${item.inventoryItemId} x ${item.quantity}'
+                                                  '${item.needsPacking ? ' • Packing' : ''}'
+                                                  '${item.needsDismantling ? ' • Dismantling' : ''}',
+                                                  style: Theme.of(context).textTheme.bodyMedium,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${item.itemVolumeCuft.toStringAsFixed(1)} cuft',
+                                                style: Theme.of(context).textTheme.bodySmall,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+
+                              if (b.laborDetails != null) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AppCard(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const SectionHeader(
+                                        title: 'Labor & Floor Details',
+                                        icon: Icons.stairs_outlined,
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Text(
+                                        'Pickup floor ${b.laborDetails!.pickupFloor} (${b.laborDetails!.pickupHasElevator ? 'Lift available' : 'No lift'}) • '
+                                        'Drop floor ${b.laborDetails!.dropFloor} (${b.laborDetails!.dropHasElevator ? 'Lift available' : 'No lift'})',
+                                        style: Theme.of(context).textTheme.bodyMedium,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Helpers requested: ${b.laborDetails!.helpersCountRequested}',
+                                        style: Theme.of(context).textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+
+                              if (b.assignments.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AppCard(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      SectionHeader(
+                                        title: 'Crew & Assignments (${b.assignments.length})',
+                                        icon: Icons.groups_outlined,
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      ...b.assignments.map(
+                                        (a) => ListTile(
+                                          dense: true,
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            '${AppFormatters.humanStatus(a.roleAssigned)}'
+                                            '${a.partnerId != null ? ' • Partner #${a.partnerId}' : ''}'
+                                            '${a.workerId != null ? ' • Worker #${a.workerId}' : ''}',
+                                          ),
+                                          subtitle: Text(
+                                            'Assigned ${AppFormatters.dateTime(a.assignedAt)}',
+                                          ),
+                                          trailing: StatusBadge(
+                                            status: a.assignmentStatus,
+                                            compact: true,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+
                               if (b.fareBreakdown != null) ...[
                                 const SizedBox(height: AppSpacing.md),
                                 FareSummaryCard.fromBreakdown(b.fareBreakdown!),
@@ -323,7 +458,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                                         (p) => ListTile(
                                           contentPadding: EdgeInsets.zero,
                                           title: Text(
-                                            '${AppFormatters.humanStatus(p.paymentMethod)} â€¢ ${AppFormatters.currency(p.amount)}',
+                                            '${AppFormatters.humanStatus(p.paymentMethod)} • ${AppFormatters.currency(p.amount)}',
                                           ),
                                           subtitle: p.refunds.isNotEmpty
                                               ? Text(

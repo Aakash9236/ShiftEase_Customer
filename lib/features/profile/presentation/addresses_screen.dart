@@ -35,13 +35,13 @@ class _AddressesScreenState extends State<AddressesScreen> {
     }
   }
 
-  Future<void> _openCreateSheet() async {
-    final created = await showModalBottomSheet<bool>(
+  Future<void> _openAddressSheet([UserAddressModel? existing]) async {
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => const _AddressFormSheet(),
+      builder: (_) => _AddressFormSheet(existing: existing),
     );
-    if (created == true && mounted) {
+    if (saved == true && mounted) {
       await context.read<CustomerProfileCubit>().load();
       if (mounted) context.read<HomeCatalogCubit>().loadAll();
     }
@@ -59,7 +59,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
         title: Text(widget.selectMode ? 'Choose Address' : 'Saved Addresses'),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCreateSheet,
+        onPressed: () => _openAddressSheet(),
         icon: const Icon(Icons.add_location_alt_outlined),
         label: const Text('Add Address'),
       ),
@@ -80,7 +80,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
                           subtitle:
                               'Add a home, work, or pickup address to schedule bookings.',
                           actionLabel: 'Add New Address',
-                          onAction: _openCreateSheet,
+                          onAction: () => _openAddressSheet(),
                         )
                       : RefreshIndicator(
                           onRefresh: () =>
@@ -168,6 +168,12 @@ class _AddressesScreenState extends State<AddressesScreen> {
                                             ),
                                           if (!widget.selectMode)
                                             IconButton(
+                                              tooltip: 'Edit Address',
+                                              icon: const Icon(Icons.edit_outlined),
+                                              onPressed: () => _openAddressSheet(addr),
+                                            ),
+                                          if (!widget.selectMode)
+                                            IconButton(
                                               icon: Icon(
                                                 Icons.delete_outline,
                                                 color: c.danger,
@@ -224,7 +230,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
                                         ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${addr.areaName ?? ''} ${addr.cityName ?? ''} â€¢ PIN ${addr.postalCode}'
+                                        '${addr.areaName ?? ''} ${addr.cityName ?? ''} • PIN ${addr.postalCode}'
                                             .trim(),
                                         style: Theme.of(ctx).textTheme.bodySmall,
                                       ),
@@ -242,7 +248,9 @@ class _AddressesScreenState extends State<AddressesScreen> {
 }
 
 class _AddressFormSheet extends StatefulWidget {
-  const _AddressFormSheet();
+  const _AddressFormSheet({this.existing});
+
+  final UserAddressModel? existing;
 
   @override
   State<_AddressFormSheet> createState() => _AddressFormSheetState();
@@ -265,6 +273,30 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
   bool _saving = false;
   bool _didInitCity = false;
 
+  bool get _isEditing => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    if (e != null) {
+      _addressType = e.addressType;
+      _cityId = e.cityId;
+      _areaId = e.areaId;
+      _isDefault = e.isDefault;
+      _line1Ctrl.text = e.addressLine1;
+      _line2Ctrl.text = e.addressLine2 ?? '';
+      _landmarkCtrl.text = e.landmark ?? '';
+      _pinCtrl.text = e.postalCode;
+      _latCtrl.text = e.latitude.toString();
+      _lngCtrl.text = e.longitude.toString();
+      _didInitCity = true;
+      Future.microtask(() {
+        if (mounted && _cityId != null) _loadAreas(_cityId!, preferredAreaId: e.areaId);
+      });
+    }
+  }
+
   @override
   void dispose() {
     _line1Ctrl.dispose();
@@ -276,14 +308,18 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     super.dispose();
   }
 
-  Future<void> _loadAreas(String cityId) async {
+  Future<void> _loadAreas(String cityId, {String? preferredAreaId}) async {
     try {
       final list =
           await context.read<CoreServices>().locationsRepository.getCityAreas(cityId);
       if (!mounted) return;
       setState(() {
         _areas = list;
-        _areaId = list.isNotEmpty ? list.first.id : null;
+        if (preferredAreaId != null && list.any((a) => a.id == preferredAreaId)) {
+          _areaId = preferredAreaId;
+        } else {
+          _areaId = list.isNotEmpty ? list.first.id : null;
+        }
         if (list.isNotEmpty &&
             _pinCtrl.text.isEmpty &&
             list.first.postalCode != null) {
@@ -299,18 +335,36 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     }
     setState(() => _saving = true);
     try {
-      await context.read<CoreServices>().locationsRepository.createAddress(
-            cityId: _cityId!,
-            areaId: _areaId,
-            addressType: _addressType,
-            addressLine1: _line1Ctrl.text,
-            addressLine2: _line2Ctrl.text,
-            landmark: _landmarkCtrl.text,
-            postalCode: _pinCtrl.text,
-            latitude: double.parse(_latCtrl.text.trim()),
-            longitude: double.parse(_lngCtrl.text.trim()),
-            isDefault: _isDefault,
-          );
+      final repo = context.read<CoreServices>().locationsRepository;
+      if (_isEditing) {
+        final line2 = _line2Ctrl.text.trim();
+        final landmark = _landmarkCtrl.text.trim();
+        await repo.updateAddress(widget.existing!.id, {
+          'cityId': _cityId!,
+          'areaId': _areaId,
+          'addressType': _addressType,
+          'addressLine1': _line1Ctrl.text.trim(),
+          'addressLine2': line2.isEmpty ? null : line2,
+          'landmark': landmark.isEmpty ? null : landmark,
+          'postalCode': _pinCtrl.text.trim(),
+          'latitude': double.parse(_latCtrl.text.trim()),
+          'longitude': double.parse(_lngCtrl.text.trim()),
+          'isDefault': _isDefault,
+        });
+      } else {
+        await repo.createAddress(
+          cityId: _cityId!,
+          areaId: _areaId,
+          addressType: _addressType,
+          addressLine1: _line1Ctrl.text,
+          addressLine2: _line2Ctrl.text,
+          landmark: _landmarkCtrl.text,
+          postalCode: _pinCtrl.text,
+          latitude: double.parse(_latCtrl.text.trim()),
+          longitude: double.parse(_lngCtrl.text.trim()),
+          isDefault: _isDefault,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -343,9 +397,13 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('New Address', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                _isEditing ? 'Edit Address' : 'New Address',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
+                key: ValueKey('addr-type-$_addressType'),
                 initialValue: _addressType,
                 decoration: const InputDecoration(
                   labelText: 'Address Type',
@@ -361,7 +419,10 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               const SizedBox(height: AppSpacing.sm),
               if (cities.isNotEmpty)
                 DropdownButtonFormField<String>(
-                  initialValue: _cityId,
+                  key: ValueKey('addr-city-${_cityId ?? ''}'),
+                  initialValue: cities.any((ct) => ct.id == _cityId)
+                      ? _cityId
+                      : null,
                   decoration: const InputDecoration(
                     labelText: 'City',
                     prefixIcon: Icon(Icons.location_city_rounded, size: 20),
@@ -381,7 +442,10 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               if (_areas.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<String>(
-                  initialValue: _areaId,
+                  key: ValueKey('addr-area-${_areaId ?? ''}'),
+                  initialValue: _areas.any((a) => a.id == _areaId)
+                      ? _areaId
+                      : null,
                   decoration: const InputDecoration(
                     labelText: 'Locality / Area',
                     prefixIcon: Icon(Icons.map_outlined, size: 20),
@@ -460,7 +524,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               ),
               const SizedBox(height: AppSpacing.sm),
               AppButton(
-                label: 'Save Address',
+                label: _isEditing ? 'Update Address' : 'Save Address',
                 icon: Icons.check_rounded,
                 isLoading: _saving,
                 onPressed: _submit,

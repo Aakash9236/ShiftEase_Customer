@@ -202,6 +202,7 @@ class ApiPaths {
   static String adminVerifyVehicleDoc(String docId) => '/admin/vehicles/documents/$docId/verify';
   static String adminRejectVehicleDoc(String docId) => '/admin/vehicles/documents/$docId/reject';
   static String adminVehicleDocFile(String docId) => '/admin/vehicles/documents/$docId/file';
+  static String adminVehicleTransfer(String id) => '/admin/vehicles/$id/transfer';
 
   static const String adminDriversPending = '/admin/drivers/pending';
   static String adminDriverById(String id) => '/admin/drivers/$id';
@@ -232,4 +233,6 @@ class ApiPaths {
   static const String adminPermissions = '/admin/permissions';
   static String adminRolePermissions(String roleId) => '/admin/roles/$roleId/permissions';
   static String adminUserRoles(String userId) => '/admin/users/$userId/roles';
+  static String adminUserRoleRevoke(String userId, String roleName) =>
+      '/admin/users/$userId/roles/$roleName';
 }

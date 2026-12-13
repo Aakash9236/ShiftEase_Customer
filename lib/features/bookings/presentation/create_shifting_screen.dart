@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../catalog/data/catalog_repository.dart';
 import '../../home/bloc/customer_cubits.dart';
 import '../data/customer_bookings_repository.dart';
+import 'widgets/coupon_input_row.dart';
 import 'widgets/fare_summary_card.dart';
 
 class CreateShiftingScreen extends StatefulWidget {
@@ -75,13 +76,6 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
       final st = homeCubit.state;
       _cityId ??=
           st.selectedCityId ?? (st.cities.isNotEmpty ? st.cities.first.id : null);
-      if (_categoryId == null && st.categories.isNotEmpty) {
-        _categoryId = (st.categories
-                    .where((cat) => cat.categoryCode.contains('SHIFT'))
-                    .firstOrNull ??
-                st.categories.first)
-            .id;
-      }
       if (_pickupAddressId == null && st.addresses.isNotEmpty) {
         _pickupAddressId =
             (st.addresses.where((a) => a.isDefault).firstOrNull ?? st.addresses.first)
@@ -96,6 +90,17 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
       final vehs = results[0] as List<VehicleTypeModel>;
       final inv = results[1] as List<InventoryCategoryModel>;
       _vehicleTypeId ??= vehs.isNotEmpty ? vehs.first.id : null;
+      final selectedVehicle = vehs.where((v) => v.id == _vehicleTypeId).firstOrNull;
+      if (_categoryId == null) {
+        _categoryId = selectedVehicle?.serviceCategoryId ??
+            (st.categories.isNotEmpty
+                ? (st.categories
+                            .where((cat) => cat.categoryCode.contains('SHIFT'))
+                            .firstOrNull ??
+                        st.categories.first)
+                    .id
+                : null);
+      }
 
       setState(() {
         _vehicles = vehs;
@@ -261,7 +266,10 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     if (cities.isNotEmpty)
                       DropdownButtonFormField<String>(
-                        initialValue: _cityId,
+                        key: ValueKey('sh-city-${_cityId ?? ''}'),
+                        initialValue: cities.any((ct) => ct.id == _cityId)
+                            ? _cityId
+                            : null,
                         decoration: const InputDecoration(
                           labelText: 'City',
                           prefixIcon: Icon(Icons.location_city_rounded, size: 20),
@@ -280,7 +288,10 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     if (addresses.isNotEmpty) ...[
                       DropdownButtonFormField<String>(
-                        initialValue: _pickupAddressId,
+                        key: ValueKey('sh-pick-${_pickupAddressId ?? ''}'),
+                        initialValue: addresses.any((a) => a.id == _pickupAddressId)
+                            ? _pickupAddressId
+                            : null,
                         decoration: const InputDecoration(
                           labelText: 'Pickup Address',
                           prefixIcon: Icon(Icons.my_location_rounded, size: 20),
@@ -295,7 +306,10 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       DropdownButtonFormField<String>(
-                        initialValue: _dropAddressId,
+                        key: ValueKey('sh-drop-${_dropAddressId ?? ''}'),
+                        initialValue: addresses.any((a) => a.id == _dropAddressId)
+                            ? _dropAddressId
+                            : null,
                         decoration: const InputDecoration(
                           labelText: 'Drop Address',
                           prefixIcon: Icon(Icons.flag_outlined, size: 20),
@@ -332,7 +346,10 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     if (_vehicles.isNotEmpty)
                       DropdownButtonFormField<String>(
-                        initialValue: _vehicleTypeId,
+                        key: ValueKey('sh-veh-${_vehicleTypeId ?? ''}'),
+                        initialValue: _vehicles.any((v) => v.id == _vehicleTypeId)
+                            ? _vehicleTypeId
+                            : null,
                         decoration: const InputDecoration(
                           labelText: 'Vehicle Type',
                           prefixIcon: Icon(Icons.fire_truck_outlined, size: 20),
@@ -341,12 +358,17 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
                             .map((v) => DropdownMenuItem(
                                   value: v.id,
                                   child: Text(
-                                    '${v.typeName} (${v.capacityKg.toStringAsFixed(0)} kg â€¢ ${AppFormatters.currency(v.baseFare)} base)',
+                                    '${v.typeName} (${v.capacityKg.toStringAsFixed(0)} kg • ${AppFormatters.currency(v.baseFare)} base)',
                                   ),
                                 ))
                             .toList(),
                         onChanged: (v) => setState(() {
                           _vehicleTypeId = v;
+                          final selectedVehicle =
+                              _vehicles.where((vt) => vt.id == v).firstOrNull;
+                          if (selectedVehicle != null) {
+                            _categoryId = selectedVehicle.serviceCategoryId;
+                          }
                           _estimate = null;
                         }),
                       ),
@@ -527,25 +549,23 @@ class _CreateShiftingScreenState extends State<CreateShiftingScreen> {
                         child: const Text('Change'),
                       ),
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _couponCtrl,
-                            label: 'Promo Coupon (Optional)',
-                            prefixIcon: Icons.local_offer_outlined,
-                            textCapitalization: TextCapitalization.characters,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        AppButton(
-                          label: 'Get Estimate',
-                          variant: AppButtonVariant.secondary,
-                          expand: false,
-                          isLoading: _estimating,
-                          onPressed: _estimateFare,
-                        ),
-                      ],
+                    CouponInputRow(
+                      controller: _couponCtrl,
+                      label: 'Promo Coupon (Optional)',
+                      estimateLabel: 'Get Estimate',
+                      estimating: _estimating,
+                      onEstimate: _estimateFare,
+                      resolveOrderAmount: () {
+                        if (_estimate != null) {
+                          return _estimate!.totalFare +
+                              _estimate!.discountAmount -
+                              _estimate!.taxesAndFees;
+                        }
+                        final vt =
+                            _vehicles.where((v) => v.id == _vehicleTypeId).firstOrNull;
+                        final dist = double.tryParse(_distanceCtrl.text.trim()) ?? 5;
+                        return vt != null ? vt.baseFare + (vt.perKmRate * dist) : 1000;
+                      },
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppTextField(
