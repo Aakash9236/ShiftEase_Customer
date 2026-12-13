@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -56,6 +58,7 @@ class _ServerConfigSheetState extends State<ServerConfigSheet> {
       AppEnv.setRuntimeHost(candidate);
       await services.storage.setCustomServerUrl(candidate);
       await services.apiClient.get('/health', parser: (raw) => raw);
+      unawaited(services.socketService.reconnectWithLatestToken());
       if (mounted) {
         setState(() => _statusMessage = 'Connected cleanly to ${AppEnv.apiBaseUrl}');
         AppFeedback.showSuccess(context, 'Backend reachable at ${AppEnv.activeHost}');

@@ -104,6 +104,7 @@ class SocketService {
   final String? _explicitSocketUrl;
 
   io.Socket? _socket;
+  String? _activeSocketUrl;
   final Set<String> _joinedBookingRooms = <String>{};
   final List<({String event, Map<String, dynamic> payload})> _pendingQueue = [];
 
@@ -135,6 +136,11 @@ class SocketService {
       return;
     }
 
+    final targetUrl = _explicitSocketUrl ?? AppEnv.socketBaseUrl;
+    if (_socket != null && _activeSocketUrl != targetUrl) {
+      disconnect();
+    }
+
     if (_socket != null) {
       if (_socket!.connected) return;
       _socket!.auth = {'token': token};
@@ -145,7 +151,6 @@ class SocketService {
 
     _setState(RealtimeConnectionState.connecting);
 
-    final targetUrl = _explicitSocketUrl ?? AppEnv.socketBaseUrl;
     final socket = io.io(
       targetUrl,
       io.OptionBuilder()
@@ -200,6 +205,7 @@ class SocketService {
       }
     });
 
+    _activeSocketUrl = targetUrl;
     _socket = socket;
   }
 
@@ -273,6 +279,7 @@ class SocketService {
   void disconnect() {
     _socket?.dispose();
     _socket = null;
+    _activeSocketUrl = null;
     _setState(RealtimeConnectionState.disconnected);
   }
 

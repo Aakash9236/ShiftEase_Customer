@@ -211,6 +211,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthSessionState> {
               activeRole: cachedRole ?? user.activeRole ?? 'CUSTOMER',
             ),
           );
+          unawaited(_socket.connect());
           return;
         } catch (_) {}
       }

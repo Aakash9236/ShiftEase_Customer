@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../bloc/core_bloc.dart';
 import '../errors/app_exception.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'app_button.dart';
 import 'app_card.dart';
+import 'server_config_sheet.dart';
 
 /// Skeleton shimmer list shown during async API fetches.
 class LoadingShimmerList extends StatelessWidget {
@@ -198,12 +201,33 @@ class ErrorRetryView extends StatelessWidget {
                     expand: false,
                   ),
                 ],
+                if ((ex is TimeoutException || ex is NetworkException) &&
+                    _hasCoreServices(context)) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await ServerConfigSheet.show(context);
+                      if (context.mounted) onRetry?.call();
+                    },
+                    icon: const Icon(Icons.settings_ethernet_rounded, size: 18),
+                    label: const Text('Server Settings'),
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  static bool _hasCoreServices(BuildContext context) {
+    try {
+      context.read<CoreServices>();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -230,23 +254,26 @@ class OfflineBanner extends StatelessWidget {
           bottom: BorderSide(color: c.warning.withValues(alpha: 0.3)),
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
-        child: Row(
-          children: [
-            Icon(Icons.cloud_off_rounded, size: 16, color: c.warning),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? c.warning : c.textPrimary,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+          child: Row(
+            children: [
+              Icon(Icons.cloud_off_rounded, size: 16, color: c.warning),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? c.warning : c.textPrimary,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
